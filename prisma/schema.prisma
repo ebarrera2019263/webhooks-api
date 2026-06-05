@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// A registered receiver of webhook events.
+model Subscription {
+  id          String   @id @default(uuid())
+  url         String
+  /// Event types this subscriber wants to receive (e.g. ["order.created"]).
+  eventTypes  String[]
+  /// Secret used to HMAC-SHA256 sign outgoing payloads.
+  secret      String
+  isActive    Boolean  @default(true)
+  description String?
+
+  deliveries Delivery[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+  @@map("subscriptions")
+}
+
+/// An event that occurred and should be fanned out to subscribers.
+model Event {
+  id        String   @id @default(uuid())
+  type      String
+  payload   Json
+  /// Optional client-supplied key used to deduplicate incoming events.
+  idempotencyKey String? @unique
+  occurredAt DateTime @default(now())
+
+  deliveries Delivery[]
+
+  createdAt DateTime @default(now())
+
+  @@index([type])
+  @@map("events")
+}
+
+enum DeliveryStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  DEAD
+}
+
+/// The attempt to deliver one Event to one Subscription.
+model Delivery {
+  id             String         @id @default(uuid())
+  eventId        String
+  subscriptionId String
+  status         DeliveryStatus @default(PENDING)
+  /// Number of HTTP attempts made so far.
+  attempts       Int            @default(0)
+  /// HTTP status code from the most recent attempt (null if never reached the server).
+  lastResponseCode Int?
+  lastError      String?
+  /// When the next retry is scheduled (null when terminal or in-flight).
+  nextRetryAt    DateTime?
+  /// Unique key sent as X-Idempotency-Key so receivers can deduplicate.
+  idempotencyKey String         @unique @default(uuid())
+
+  event        Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  attemptLogs  DeliveryAttempt[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([subscriptionId])
+  @@index([eventId])
+  @@map("deliveries")
+}
+
+/// One historical HTTP attempt for a Delivery (audit trail).
+model DeliveryAttempt {
+  id            String   @id @default(uuid())
+  deliveryId    String
+  attemptNumber Int
+  /// HTTP status code returned, or null on transport error / timeout.
+  responseCode  Int?
+  /// Truncated error message or response body excerpt.
+  error         String?
+  durationMs    Int
+  succeeded     Boolean
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([deliveryId])
+  @@map("delivery_attempts")
+}
