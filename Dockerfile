@@ -5,6 +5,9 @@ FROM node:22-alpine AS builder
 
 WORKDIR /app
 
+# Prisma needs OpenSSL on Alpine to generate/run its query & schema engines.
+RUN apk add --no-cache openssl libc6-compat
+
 # Install dependencies (cached layer)
 COPY package*.json ./
 COPY prisma ./prisma
@@ -22,6 +25,9 @@ FROM node:22-alpine AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production
+
+# OpenSSL is required at runtime too (prisma migrate deploy in the entrypoint).
+RUN apk add --no-cache openssl libc6-compat
 
 # Only production deps
 COPY package*.json ./
