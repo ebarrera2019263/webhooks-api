@@ -7,6 +7,8 @@ export interface AppConfig {
   port: number;
   apiKey: string | null;
   redis: {
+    /** Full connection URL (e.g. from Render/Upstash); takes priority when set. */
+    url: string | null;
     host: string;
     port: number;
   };
@@ -35,6 +37,9 @@ export default (): AppConfig => ({
   // endpoints require the X-API-Key header.
   apiKey: process.env.API_KEY && process.env.API_KEY.length > 0 ? process.env.API_KEY : null,
   redis: {
+    url: process.env.REDIS_URL && process.env.REDIS_URL.length > 0
+      ? process.env.REDIS_URL
+      : null,
     host: process.env.REDIS_HOST ?? 'localhost',
     port: toInt(process.env.REDIS_PORT, 6379),
   },

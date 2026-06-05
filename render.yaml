@@ -1,0 +1,47 @@
+# Render Blueprint — deploys the whole stack (API + Postgres + Redis) for free.
+# Create at https://dashboard.render.com → New → Blueprint → pick this repo.
+#
+# Free-tier caveats: the web service sleeps after 15 min idle; the Postgres
+# instance expires 30 days after creation; Key Value (Redis) is 25 MB and does
+# not persist across restarts. Fine for a portfolio demo.
+
+services:
+  - type: web
+    name: webhooks-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render injects PORT automatically; the app reads it via @nestjs/config.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: webhooks-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: webhooks-kv
+          property: connectionString
+      - key: WEBHOOK_HTTP_TIMEOUT_MS
+        value: "10000"
+      - key: WEBHOOK_WORKER_CONCURRENCY
+        value: "10"
+      # Set a real value to require X-API-Key on write endpoints (recommended in prod).
+      - key: API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: webhooks-kv
+    plan: free
+    # Only allow connections from within the Render network.
+    ipAllowList: []
+    # BullMQ needs jobs to never be evicted under memory pressure.
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: webhooks-db
+    plan: free

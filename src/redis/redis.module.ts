@@ -1,6 +1,7 @@
 import { Global, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
+import { createRedisClient } from './redis-connection';
 
 export const REDIS_CLIENT = 'REDIS_CLIENT';
 
@@ -15,9 +16,7 @@ export const REDIS_CLIENT = 'REDIS_CLIENT';
       provide: REDIS_CLIENT,
       inject: [ConfigService],
       useFactory: (config: ConfigService): Redis =>
-        new Redis({
-          host: config.get<string>('redis.host'),
-          port: config.get<number>('redis.port'),
+        createRedisClient(config, {
           lazyConnect: true,
           maxRetriesPerRequest: 1,
           enableOfflineQueue: false,

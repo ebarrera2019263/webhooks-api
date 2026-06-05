@@ -1,6 +1,8 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConnectionOptions } from 'bullmq';
+import { createRedisClient } from '../redis/redis-connection';
 import { DELIVERY_QUEUE } from './queue.constants';
 
 /**
@@ -13,10 +15,11 @@ import { DELIVERY_QUEUE } from './queue.constants';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        connection: {
-          host: config.get<string>('redis.host'),
-          port: config.get<number>('redis.port'),
-        },
+        // Reuse one client built from REDIS_URL (Render/Upstash) or host/port.
+        // maxRetriesPerRequest must be null for BullMQ's blocking commands.
+        connection: createRedisClient(config, {
+          maxRetriesPerRequest: null,
+        }) as unknown as ConnectionOptions,
         defaultJobOptions: {
           // Keep completed jobs briefly for observability, keep failed jobs
           // so a dead delivery's job history remains inspectable.
